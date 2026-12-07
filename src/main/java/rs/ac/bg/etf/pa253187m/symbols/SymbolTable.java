@@ -1,15 +1,21 @@
 package rs.ac.bg.etf.pa253187m.symbols;
 
 public final class SymbolTable {
+  private final Scope universeScope;
   private Scope currentScope = null;
   private int currentDepth = 0;
 
   public SymbolTable() {
-    currentScope = new Scope(null); // Universe Scope
+    universeScope = new Scope(null, "Universe scope");
+    currentScope = universeScope;
   }
 
   public void openScope() {
-    Scope newScope = new Scope(currentScope);
+    openScope("Scope");
+  }
+
+  public void openScope(String name) {
+    Scope newScope = new Scope(currentScope, name);
     currentScope = newScope;
     currentDepth++;
   }
@@ -28,5 +34,11 @@ public final class SymbolTable {
 
   public void define(String name, Symbol symbol) {
     currentScope.define(name, symbol);
+  }
+
+  public String dump() {
+    StringBuilder output = new StringBuilder();
+    universeScope.appendDump(output, 0);
+    return output.toString();
   }
 }

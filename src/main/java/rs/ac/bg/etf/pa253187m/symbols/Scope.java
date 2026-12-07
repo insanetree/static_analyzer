@@ -1,15 +1,27 @@
 package rs.ac.bg.etf.pa253187m.symbols;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 public class Scope {
   private Map<String, Symbol> hashTable = new LinkedHashMap<>();
   private final Scope enclosingScope;
+  private final String name;
+  private final List<Scope> childScopes = new ArrayList<>();
 
   public Scope(Scope enclosingScope) {
+    this(enclosingScope, "Scope");
+  }
+
+  public Scope(Scope enclosingScope, String name) {
     this.enclosingScope = enclosingScope;
+    this.name = Objects.requireNonNull(name, "name");
+    if (enclosingScope != null) {
+      enclosingScope.childScopes.add(this);
+    }
   }
 
   public void define(String name, Symbol sym) {
@@ -35,6 +47,21 @@ public class Scope {
 
   public Scope getEnclosingScope() {
     return enclosingScope;
+  }
+
+  void appendDump(StringBuilder output, int depth) {
+    String indent = "  ".repeat(depth);
+    output.append(indent).append(name).append('\n');
+    for (Symbol symbol : hashTable.values()) {
+      output.append(indent).append("  ")
+          .append(symbol.getName())
+          .append(" | type=").append(symbol.getType())
+          .append(" | kind=").append(symbol.getKind())
+          .append('\n');
+    }
+    for (Scope child : childScopes) {
+      child.appendDump(output, depth + 1);
+    }
   }
 
 }

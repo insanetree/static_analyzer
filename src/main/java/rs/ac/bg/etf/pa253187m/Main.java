@@ -31,8 +31,9 @@ public class Main {
     CommonTokenStream tokens = new CommonTokenStream(lexer);
 
     KDPParser parser = new KDPParser(tokens);
-    parser.addParseListener(new AstBuilder());
     KDPParser.CompilationUnitContext ctx = parser.compilationUnit();
-    System.out.println(ctx.getChildCount());
+    
+    AstBuilder astBuilder = new AstBuilder();
+    ParseTreeWalker.DEFAULT.walk(astBuilder, ctx);
   }
 }
