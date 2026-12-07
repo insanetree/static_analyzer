@@ -13,6 +13,9 @@ public class Scope {
   }
 
   public void define(String name, Symbol sym) {
+    if (lookupLocal(name) != null) {
+      throw new IllegalArgumentException("Symbol " + name + " already defined in this scope");
+    }
     Objects.requireNonNull(name, "name");
     Objects.requireNonNull(sym, "sym");
     hashTable.put(name, sym);
