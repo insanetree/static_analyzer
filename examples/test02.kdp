@@ -1,0 +1,30 @@
+mutex m1;
+mutex m2;
+mutex m3;
+
+process Philosopher1 {
+    // think
+    lock(m1);
+    lock(m2);
+    // eat
+    unlock(m1);
+    unlock(m2);
+}
+
+process Philosopher2 {
+    // think
+    lock(m2);
+    lock(m3);
+    // eat
+    unlock(m2);
+    unlock(m3);
+}
+
+process Philosopher3 {
+    // think
+    lock(m1);
+    lock(m3);
+    // eat
+    unlock(m1);
+    unlock(m3);
+}
