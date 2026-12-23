@@ -21,14 +21,24 @@ public class Symbol {
     private final SymbolType type;
     private final SymbolKind kind;
     private final String name;
+
+    // For ARRAY types
+    private final SymbolType elementType;
+    private final int arraySize;
+
     private final int id;
     private static int nextId = 0;
     
-    public Symbol(SymbolType type, SymbolKind kind, String name) {
+    public Symbol(SymbolType type, SymbolKind kind, String name, SymbolType elementType, int arraySize) {
         this.type = type;
         this.kind = kind;
         this.name = name;
+        this.elementType = elementType;
+        this.arraySize = arraySize;
         this.id = ++nextId;
+    }
+    public Symbol(SymbolType type, SymbolKind kind, String name) {
+        this(type, kind, name, null, 0);
     }
     
     public SymbolType getType() {
@@ -41,6 +51,14 @@ public class Symbol {
     
     public String getName() {
         return name;
+    }
+    
+    public SymbolType getElementType() {
+        return elementType;
+    }
+
+    public int getArraySize() {
+        return arraySize;
     }
 
     @Override

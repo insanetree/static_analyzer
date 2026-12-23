@@ -1,22 +1,2 @@
 const int N = 10;
 mutex m[N];
-
-process Philosopher[i=0..N-1] 
-int left;
-int right;
-{
-   if(i == N-1) {
-       left = N-1;
-       right = 0;
-   } else {
-       left = i;
-       right = i+1;
-   }
-
-   // think
-   lock(m[left]);
-   lock(m[right]);
-   // eat
-   unlock(m[left]);
-   unlock(m[right]);
-}

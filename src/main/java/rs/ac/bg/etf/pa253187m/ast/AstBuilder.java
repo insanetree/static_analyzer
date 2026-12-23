@@ -12,6 +12,7 @@ import rs.ac.bg.etf.pa253187m.symbols.Symbol.SymbolKind;
 import rs.ac.bg.etf.pa253187m.symbols.Symbol.SymbolType;
 import rs.ac.bg.etf.pa253187m.KDPParser;
 import rs.ac.bg.etf.pa253187m.KDPParserBaseListener;
+import rs.ac.bg.etf.pa253187m.KDPParser.ConstantDeclarationContext;
 import rs.ac.bg.etf.pa253187m.KDPParser.TypeIdContext;
 
 public class AstBuilder extends KDPParserBaseListener {
@@ -75,11 +76,11 @@ public class AstBuilder extends KDPParserBaseListener {
   }
 
   @Override
-  public void enterResourceDeclaration(KDPParser.ResourceDeclarationContext ctx) {
+  public void enterVariableDeclaration(KDPParser.VariableDeclarationContext ctx) {
 
   }
   @Override
-  public void exitResourceDeclaration(KDPParser.ResourceDeclarationContext ctx) {
+  public void exitVariableDeclaration(KDPParser.VariableDeclarationContext ctx) {
     TypeIdContext typeId = ctx.typeId();
     String typeName = typeId.ID().getText();
     Symbol type = symbolTable.lookup(typeName);
@@ -101,6 +102,56 @@ public class AstBuilder extends KDPParserBaseListener {
     if (resource.getType() == SymbolType.MUTEX) {
       lockOrderGraph.addMutex(resource);
     }
+  }
+  @Override
+  public void enterArrayDeclaration(KDPParser.ArrayDeclarationContext ctx) {
+
+  }
+  @Override
+  public void exitArrayDeclaration(KDPParser.ArrayDeclarationContext ctx) {
+    TypeIdContext typeId = ctx.typeId();
+    String typeName = typeId.ID().getText();
+    Symbol type = symbolTable.lookup(typeName);
+    if(type == null) {
+      throw new SemanticException(typeName + " is not defined", ctx);
+    }
+    if(type.getKind() != SymbolKind.TYPE) {
+      throw new SemanticException("Symbol " + type.getName() + " is not a type", ctx);
+    }
+
+    String varName = ctx.resourceId().getText();
+    Symbol var = symbolTable.lookup(varName);
+    if(var != null) {
+      throw new SemanticException("Symbol is already defined", ctx);
+    }
+
+    Symbol resource = new Symbol(SymbolType.ARRAY, SymbolKind.VARIABLE, varName, type.getType(), 0);
+    symbolTable.define(varName, resource);
+  }
+  @Override
+  public void enterConstantDeclaration(KDPParser.ConstantDeclarationContext ctx) {
+
+  }
+  @Override
+  public void exitConstantDeclaration(KDPParser.ConstantDeclarationContext ctx) {
+    TypeIdContext typeId = ctx.typeId();
+    String typeName = typeId.ID().getText();
+    Symbol type = symbolTable.lookup(typeName);
+    if(type == null) {
+      throw new SemanticException(typeName + " is not defined", ctx);
+    }
+    if(type.getKind() != SymbolKind.TYPE) {
+      throw new SemanticException("Symbol " + type.getName() + " is not a type", ctx);
+    }
+
+    String varName = ctx.resourceId().getText();
+    Symbol var = symbolTable.lookup(varName);
+    if(var != null) {
+      throw new SemanticException("Symbol is already defined", ctx);
+    }
+
+    Symbol resource = new Symbol(type.getType(), SymbolKind.CONSTANT, varName);
+    symbolTable.define(varName, resource);
   }
 
   @Override
@@ -161,6 +212,7 @@ public class AstBuilder extends KDPParserBaseListener {
   }
   
   private void defineBuiltins() {
+    symbolTable.define("int", new Symbol(SymbolType.INTEGER, SymbolKind.TYPE, "int"));
     symbolTable.define("mutex", new Symbol(SymbolType.MUTEX, SymbolKind.TYPE, "mutex"));
     lockFunction = new Symbol(SymbolType.VOID, SymbolKind.FUNCTION, "lock");
     unlockFunction = new Symbol(SymbolType.VOID, SymbolKind.FUNCTION, "unlock");

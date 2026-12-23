@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import rs.ac.bg.etf.pa253187m.symbols.Symbol.SymbolType;
+
 public class Scope {
   private Map<String, Symbol> hashTable = new LinkedHashMap<>();
   private final Scope enclosingScope;
@@ -56,8 +58,12 @@ public class Scope {
       output.append(indent).append("  ")
           .append(symbol.getName())
           .append(" | type=").append(symbol.getType())
-          .append(" | kind=").append(symbol.getKind())
-          .append('\n');
+          .append(" | kind=").append(symbol.getKind());
+      if (symbol.getType() == SymbolType.ARRAY) {
+        output.append(" | elementType=").append(symbol.getElementType())
+              .append(" | arraySize=").append(symbol.getArraySize());
+      }
+      output.append('\n');
     }
     for (Scope child : childScopes) {
       child.appendDump(output, depth + 1);

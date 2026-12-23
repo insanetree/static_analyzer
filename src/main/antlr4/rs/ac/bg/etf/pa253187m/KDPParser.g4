@@ -54,7 +54,9 @@ factor
   ;
 
 resourceDeclaration
-  : typeId resourceId SEMI
+  : typeId resourceId SEMI # variableDeclaration
+  | typeId resourceId LBRACKET expression RBRACKET SEMI # arrayDeclaration
+  | CONST typeId resourceId ASSIGN expression SEMI # constantDeclaration
   ;
 
 designator
