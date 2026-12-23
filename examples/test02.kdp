@@ -1,30 +1,22 @@
-mutex m1;
-mutex m2;
-mutex m3;
+const int N = 10;
+mutex m[N];
 
-process Philosopher1 {
-    // think
-    lock(m1);
-    lock(m2);
-    // eat
-    unlock(m1);
-    unlock(m2);
-}
+process Philosopher[i=0..N-1] 
+int left;
+int right;
+{
+   if(i == N-1) {
+       left = N-1;
+       right = 0;
+   } else {
+       left = i;
+       right = i+1;
+   }
 
-process Philosopher2 {
-    // think
-    lock(m2);
-    lock(m3);
-    // eat
-    unlock(m2);
-    unlock(m3);
-}
-
-process Philosopher3 {
-    // think
-    lock(m1);
-    lock(m3);
-    // eat
-    unlock(m1);
-    unlock(m3);
+   // think
+   lock(m[left]);
+   lock(m[right]);
+   // eat
+   unlock(m[left]);
+   unlock(m[right]);
 }
