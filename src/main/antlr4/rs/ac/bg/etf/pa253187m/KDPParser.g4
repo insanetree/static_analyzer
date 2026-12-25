@@ -51,6 +51,7 @@ factor
   : designator
   | functionCall
   | INT
+  | LBRACE expression RBRACE
   ;
 
 resourceDeclaration

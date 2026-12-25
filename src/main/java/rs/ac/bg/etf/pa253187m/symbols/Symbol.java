@@ -26,6 +26,9 @@ public class Symbol {
     private final SymbolType elementType;
     private final int arraySize;
 
+    // For CONSTANT
+    private ConstValue value = null;
+
     private final int id;
     private static int nextId = 0;
     
@@ -59,6 +62,19 @@ public class Symbol {
 
     public int getArraySize() {
         return arraySize;
+    }
+
+    public ConstValue getValue() {
+        if (kind != SymbolKind.CONSTANT) {
+            throw new IllegalStateException("Symbol is not constant");
+        }
+        return value;
+    }
+    public void setValue(ConstValue value) {
+        if (kind != SymbolKind.CONSTANT) {
+            throw new IllegalStateException("Symbol is not constant");
+        }
+        this.value = value;
     }
 
     @Override
