@@ -51,10 +51,10 @@ term
   ;
 
 factor
-  : designator
-  | functionCall
-  | INT
-  | LBRACE expression RBRACE
+  : designator # designatorFactor
+  | functionCall # functionCallFactor
+  | INT # literalFactor
+  | LBRACE expression RBRACE # expressionFactor
   ;
 
 resourceDeclaration

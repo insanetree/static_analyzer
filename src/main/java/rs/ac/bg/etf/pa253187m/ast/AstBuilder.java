@@ -8,11 +8,16 @@ import java.util.stream.Collectors;
 
 import org.antlr.v4.runtime.*;
 import rs.ac.bg.etf.pa253187m.symbols.*;
+import rs.ac.bg.etf.pa253187m.symbols.ConstValue.IntegerValue;
 import rs.ac.bg.etf.pa253187m.symbols.Symbol.SymbolKind;
 import rs.ac.bg.etf.pa253187m.symbols.Symbol.SymbolType;
 import rs.ac.bg.etf.pa253187m.KDPParser;
 import rs.ac.bg.etf.pa253187m.KDPParserBaseListener;
 import rs.ac.bg.etf.pa253187m.KDPParser.ConstantDeclarationContext;
+import rs.ac.bg.etf.pa253187m.KDPParser.ExpressionContext;
+import rs.ac.bg.etf.pa253187m.KDPParser.FactorContext;
+import rs.ac.bg.etf.pa253187m.KDPParser.MulOpContext;
+import rs.ac.bg.etf.pa253187m.KDPParser.TermContext;
 import rs.ac.bg.etf.pa253187m.KDPParser.TypeIdContext;
 
 public class AstBuilder extends KDPParserBaseListener {
@@ -78,11 +83,6 @@ public class AstBuilder extends KDPParserBaseListener {
     }
 
     @Override
-    public void enterVariableDeclaration(KDPParser.VariableDeclarationContext ctx) {
-
-    }
-
-    @Override
     public void exitVariableDeclaration(KDPParser.VariableDeclarationContext ctx) {
         TypeIdContext typeId = ctx.typeId();
         String typeName = typeId.ID().getText();
@@ -108,15 +108,11 @@ public class AstBuilder extends KDPParserBaseListener {
     }
 
     @Override
-    public void enterArrayDeclaration(KDPParser.ArrayDeclarationContext ctx) {
-
-    }
-
-    @Override
     public void exitArrayDeclaration(KDPParser.ArrayDeclarationContext ctx) {
         TypeIdContext typeId = ctx.typeId();
         String typeName = typeId.ID().getText();
         Symbol type = symbolTable.lookup(typeName);
+        ExpressionContext expressionContext = ctx.expression();
         if (type == null) {
             throw new SemanticException(typeName + " is not defined", ctx);
         }
@@ -130,13 +126,50 @@ public class AstBuilder extends KDPParserBaseListener {
             throw new SemanticException("Symbol is already defined", ctx);
         }
 
-        Symbol resource = new Symbol(SymbolType.ARRAY, SymbolKind.VARIABLE, varName, type.getType(), 0);
+        Symbol resource = new Symbol(SymbolType.ARRAY, SymbolKind.VARIABLE, varName, type.getType(),
+                ((ConstValue.IntegerValue) expressionContext.ctxSymbol.getValue()).value());
         symbolTable.define(varName, resource);
     }
 
     @Override
-    public void enterConstantDeclaration(KDPParser.ConstantDeclarationContext ctx) {
+    public void exitSymbolDesignator(KDPParser.SymbolDesignatorContext ctx) {
+        String symbolName = ctx.ID().getText();
+        Symbol symbol = symbolTable.lookup(symbolName);
+        if (symbol == null) {
+            throw new SemanticException(symbolName + " is not defined", ctx);
+        }
+        ctx.ctxSymbol = symbol;
+    }
 
+    @Override
+    public void exitLiteralFactor(KDPParser.LiteralFactorContext ctx) {
+        int value = Integer.decode(ctx.INT().getText());
+        Symbol executionSymbol = new Symbol(SymbolType.INTEGER, SymbolKind.CONSTANT, "intLiteral " + value);
+        executionSymbol.setValue(new IntegerValue(value));
+        ctx.ctxSymbol = executionSymbol;
+    }
+
+    @Override
+    public void exitDesignatorFactor(KDPParser.DesignatorFactorContext ctx) {
+        Symbol designatorSymbol = ctx.designator().ctxSymbol;
+        ctx.ctxSymbol = designatorSymbol;
+    }
+
+    @Override
+    public void exitTerm(KDPParser.TermContext ctx) {
+        List<FactorContext> factorList = ctx.factor();
+        List<MulOpContext> mulopList = ctx.mulOp();
+
+        System.out.println(factorList.get(0).getText());
+
+        ctx.ctxSymbol = factorList.get(0).ctxSymbol;
+    }
+
+    @Override
+    public void exitExpression(KDPParser.ExpressionContext ctx) {
+        List<TermContext> termList = ctx.term();
+
+        ctx.ctxSymbol = termList.get(0).ctxSymbol;
     }
 
     @Override
@@ -144,6 +177,8 @@ public class AstBuilder extends KDPParserBaseListener {
         TypeIdContext typeId = ctx.typeId();
         String typeName = typeId.ID().getText();
         Symbol type = symbolTable.lookup(typeName);
+        ExpressionContext expressionContext = ctx.expression();
+
         if (type == null) {
             throw new SemanticException(typeName + " is not defined", ctx);
         }
@@ -161,8 +196,8 @@ public class AstBuilder extends KDPParserBaseListener {
 
         switch (type.getType()) {
             case SymbolType.INTEGER:
-                // TODO: constexpr evaluation
-                resource.setValue(new ConstValue.IntegerValue(1));
+                resource.setValue(new ConstValue.IntegerValue(
+                        ((ConstValue.IntegerValue) expressionContext.ctxSymbol.getValue()).value()));
                 break;
             default:
                 throw new SemanticException(
@@ -171,59 +206,6 @@ public class AstBuilder extends KDPParserBaseListener {
         }
 
         symbolTable.define(varName, resource);
-    }
-
-    @Override
-    public void enterFunctionCall(KDPParser.FunctionCallContext ctx) {
-
-    }
-
-    @Override
-    public void exitFunctionCall(KDPParser.FunctionCallContext ctx) {
-        String functionName = ctx.designator().ID().getText();
-        Symbol function = symbolTable.lookup(functionName);
-        if (function == null || function.getKind() != SymbolKind.FUNCTION) {
-            throw new SemanticException(functionName + " is not a defined function", ctx);
-        }
-        if (function != lockFunction && function != unlockFunction) {
-            return;
-        }
-        if (currentProcess == null) {
-            throw new SemanticException("Mutex operations must occur inside a process", ctx);
-        }
-        Symbol mutex = resolveMutexArgument(ctx);
-        if (function == lockFunction) {
-            if (heldMutexes.contains(mutex)) {
-                warn("Locking already-held non-recursive mutex " + mutex.getName(), ctx);
-            }
-            for (Symbol held : heldMutexes) {
-                lockOrderGraph.addEdge(held, mutex, currentProcess, ctx.start.getLine());
-            }
-            heldMutexes.add(mutex);
-        } else if (!heldMutexes.remove(mutex)) {
-            warn("Unlocking mutex " + mutex.getName() + " which is not held", ctx);
-        }
-    }
-
-    private Symbol resolveMutexArgument(KDPParser.FunctionCallContext ctx) {
-        if (ctx.argumentList() == null || ctx.argumentList().argument().size() != 1) {
-            throw new SemanticException("Mutex operation requires exactly one argument", ctx);
-        }
-        KDPParser.ExpressionContext expression = ctx.argumentList().argument(0).expression();
-        if (expression.MINUS() != null || expression.term().size() != 1
-                || expression.term(0).factor().size() != 1
-                || expression.term(0).factor(0).designator() == null) {
-            throw new SemanticException("Mutex argument must be a mutex variable", ctx);
-        }
-        String name = expression.term(0).factor(0).designator().ID().getText();
-        Symbol mutex = symbolTable.lookup(name);
-        if (mutex == null) {
-            throw new SemanticException("Mutex " + name + " is not defined", ctx);
-        }
-        if (mutex.getKind() != SymbolKind.VARIABLE || mutex.getType() != SymbolType.MUTEX) {
-            throw new SemanticException(name + " is not a mutex variable", ctx);
-        }
-        return mutex;
     }
 
     private void warn(String message, ParserRuleContext ctx) {
