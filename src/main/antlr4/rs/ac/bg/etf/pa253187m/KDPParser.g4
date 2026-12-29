@@ -1,6 +1,9 @@
 parser grammar KDPParser;
 
-options { tokenVocab=KDPLexer; }
+options {
+  tokenVocab=KDPLexer;
+  contextSuperClass=CtxExtension;
+  }
 
 compilationUnit
   : translationUnit? EOF
@@ -61,7 +64,8 @@ resourceDeclaration
   ;
 
 designator
-  : ID
+  : ID # symbolDesignator
+  | ID LBRACE expression RBRACE # arrayDesignator
   ;
 
 typeId
