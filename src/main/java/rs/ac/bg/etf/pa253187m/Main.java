@@ -4,9 +4,12 @@ import org.antlr.v4.runtime.*;
 import org.antlr.v4.runtime.tree.*;
 
 import rs.ac.bg.etf.pa253187m.ast.*;
+import rs.ac.bg.etf.pa253187m.symbols.Symbol;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Collectors;
 
 public class Main {
 
@@ -35,5 +38,20 @@ public class Main {
     
     AstBuilder astBuilder = new AstBuilder();
     ParseTreeWalker.DEFAULT.walk(astBuilder, ctx);
+
+    LockOrderGraphAnalyzer lockOrderGraphAnalyzer = new LockOrderGraphAnalyzer();
+    ParseTreeWalker.DEFAULT.walk(lockOrderGraphAnalyzer, ctx);
+
+    LockOrderGraph graph = lockOrderGraphAnalyzer.getLockOrderGraph();
+    System.out.println("Lock-order graph:");
+    System.out.print(graph.dump());
+    for (String warning : lockOrderGraphAnalyzer.getWarnings()) {
+      System.out.println("Warning: " + warning);
+    }
+    List<Symbol> cycle = graph.findCycle();
+    if (!cycle.isEmpty()) {
+      System.out.println("Warning: potential deadlock (lock-order cycle): "
+          + cycle.stream().map(Symbol::getName).collect(Collectors.joining(" -> ")));
+    }
   }
 }

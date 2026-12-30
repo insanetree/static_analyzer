@@ -1,10 +1,6 @@
 package rs.ac.bg.etf.pa253187m.ast;
 
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.antlr.v4.runtime.*;
 import rs.ac.bg.etf.pa253187m.symbols.*;
@@ -13,6 +9,7 @@ import rs.ac.bg.etf.pa253187m.symbols.Symbol.SymbolKind;
 import rs.ac.bg.etf.pa253187m.symbols.Symbol.SymbolType;
 import rs.ac.bg.etf.pa253187m.KDPParser;
 import rs.ac.bg.etf.pa253187m.KDPParserBaseListener;
+import rs.ac.bg.etf.pa253187m.KDPParser.ArgumentContext;
 import rs.ac.bg.etf.pa253187m.KDPParser.ConstantDeclarationContext;
 import rs.ac.bg.etf.pa253187m.KDPParser.ExpressionContext;
 import rs.ac.bg.etf.pa253187m.KDPParser.FactorContext;
@@ -22,20 +19,9 @@ import rs.ac.bg.etf.pa253187m.KDPParser.TypeIdContext;
 
 public class AstBuilder extends KDPParserBaseListener {
     private final SymbolTable symbolTable = new SymbolTable();
-    private final LockOrderGraph lockOrderGraph = new LockOrderGraph();
-    private final Set<Symbol> heldMutexes = new LinkedHashSet<>();
-    private final List<String> warnings = new ArrayList<>();
     private Symbol currentProcess;
     private Symbol lockFunction;
     private Symbol unlockFunction;
-
-    public LockOrderGraph getLockOrderGraph() {
-        return lockOrderGraph;
-    }
-
-    public List<String> getWarnings() {
-        return List.copyOf(warnings);
-    }
 
     @Override
     public void enterCompilationUnit(KDPParser.CompilationUnitContext ctx) {
@@ -50,16 +36,6 @@ public class AstBuilder extends KDPParserBaseListener {
         symbolTable.closeScope();
         System.out.println("Symbol table:");
         System.out.print(symbolTable.dump());
-        System.out.println("Lock-order graph:");
-        System.out.print(lockOrderGraph.dump());
-        for (String warning : warnings) {
-            System.out.println("Warning: " + warning);
-        }
-        List<Symbol> cycle = lockOrderGraph.findCycle();
-        if (!cycle.isEmpty()) {
-            System.out.println("Warning: potential deadlock (lock-order cycle): "
-                    + cycle.stream().map(Symbol::getName).collect(Collectors.joining(" -> ")));
-        }
     }
 
     @Override
@@ -67,17 +43,13 @@ public class AstBuilder extends KDPParserBaseListener {
         System.out.println("Enter process: " + ctx.ID().getText());
         currentProcess = new Symbol(SymbolType.VOID, SymbolKind.PROCESS, ctx.ID().getText());
         symbolTable.define(currentProcess.getName(), currentProcess);
-        heldMutexes.clear();
+        ctx.ctxSymbol = currentProcess;
         symbolTable.openScope("Process " + ctx.ID().getText() + " scope");
     }
 
     @Override
     public void exitProcessDefinition(KDPParser.ProcessDefinitionContext ctx) {
         System.out.println("Exit process: " + ctx.ID().getText());
-        for (Symbol mutex : heldMutexes) {
-            warn("Process exits while holding mutex " + mutex.getName(), ctx);
-        }
-        heldMutexes.clear();
         currentProcess = null;
         symbolTable.closeScope();
     }
@@ -102,9 +74,7 @@ public class AstBuilder extends KDPParserBaseListener {
 
         Symbol resource = new Symbol(type.getType(), SymbolKind.VARIABLE, varName);
         symbolTable.define(varName, resource);
-        if (resource.getType() == SymbolType.MUTEX) {
-            lockOrderGraph.addMutex(resource);
-        }
+        ctx.ctxSymbol = resource;
     }
 
     @Override
@@ -173,6 +143,11 @@ public class AstBuilder extends KDPParserBaseListener {
     }
 
     @Override
+    public void exitArgument(ArgumentContext ctx) {
+        ctx.ctxSymbol = ctx.expression().ctxSymbol;
+    }
+
+    @Override
     public void exitConstantDeclaration(KDPParser.ConstantDeclarationContext ctx) {
         TypeIdContext typeId = ctx.typeId();
         String typeName = typeId.ID().getText();
@@ -208,9 +183,41 @@ public class AstBuilder extends KDPParserBaseListener {
         symbolTable.define(varName, resource);
     }
 
-    private void warn(String message, ParserRuleContext ctx) {
-        warnings.add(message + " [process=" + currentProcess.getName()
-                + ", line=" + ctx.start.getLine() + "]");
+    @Override
+    public void exitFunctionCall(KDPParser.FunctionCallContext ctx) {
+        Symbol function = ctx.designator().ctxSymbol;
+        if (function == null || function.getKind() != SymbolKind.FUNCTION) {
+            throw new SemanticException(ctx.designator().getText() + " is not a defined function", ctx);
+        }
+        if (function != lockFunction && function != unlockFunction) {
+            return;
+        }
+        if (currentProcess == null) {
+            throw new SemanticException("Mutex operations must occur inside a process", ctx);
+        }
+        if (ctx.getParent() instanceof KDPParser.FunctionCallFactorContext) {
+            throw new SemanticException("Mutex operations must be standalone statements", ctx);
+        }
+
+        validateMutexArgument(ctx);
+    }
+
+    private void validateMutexArgument(KDPParser.FunctionCallContext ctx) {
+        if (ctx.argumentList() == null || ctx.argumentList().argument().size() != 1) {
+            throw new SemanticException("Mutex operation requires exactly one argument", ctx);
+        }
+        ArgumentContext argument = ctx.argumentList().argument(0);
+        ExpressionContext expression = argument.expression();
+        // Expression symbols currently come from the first operand, even for arithmetic.
+        if (expression.MINUS() != null || expression.term().size() != 1
+                || expression.term(0).factor().size() != 1
+                || !(expression.term(0).factor(0) instanceof KDPParser.DesignatorFactorContext)) {
+            throw new SemanticException("Mutex argument must be a mutex variable", ctx);
+        }
+        Symbol mutex = argument.ctxSymbol;
+        if (mutex == null || mutex.getKind() != SymbolKind.VARIABLE || mutex.getType() != SymbolType.MUTEX) {
+            throw new SemanticException(expression.getText() + " is not a mutex variable", ctx);
+        }
     }
 
     private void defineBuiltins() {
